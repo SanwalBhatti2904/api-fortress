@@ -1,0 +1,68 @@
+# ---------------------------------------------------------------
+# API Fortress .gitignore
+# ---------------------------------------------------------------
+
+# Build outputs (publish binaries as GitHub Release assets instead)
+/build/
+/dist/
+/pkg/
+
+# Rust analyzer build artefacts (keep Cargo.toml and Cargo.lock)
+/rust-analyzer/target/
+
+# Release archives
+*.zip
+*.tar.gz
+
+# Go
+*.exe
+*.exe~
+*.test
+*.out
+coverage.txt
+coverage.html
+/vendor/
+# local Go module proxy / caches (only if you keep them inside the repo)
+/.gopath/
+/.cache/
+
+# Browser end-to-end test output (screenshots, downloaded reports)
+/e2e-out/
+node_modules/
+npm-debug.log*
+package-lock.json
+
+# Local app data: SQLite databases and the encrypted vault
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+/data/
+/.apifortress/
+
+# Secrets and local config (never commit)
+.env
+.env.*
+*.pem
+*.key
+settings.local.json
+targets.local.json
+
+# Python (helper scripts)
+__pycache__/
+*.pyc
+
+# Editors and OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.log

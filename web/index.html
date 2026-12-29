@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>API Fortress — API Security Auditor</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+<script src="/icons.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#view">Skip to content</a>
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="Primary">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#04121a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>
+        </svg>
+      </div>
+      <div>
+        <h1>API FORTRESS</h1>
+        <div class="sub">Security Auditor</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav" aria-label="Views"></nav>
+    <div class="sidebar-foot">
+      <div id="foot-status">local-first · no telemetry</div>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn hamburger" id="menu-btn" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"></button>
+      <div class="titles">
+        <h2 id="page-title">Dashboard</h2>
+        <div class="crumb" id="page-sub">API security overview</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn ghost cmdk-btn" id="cmdk-btn" type="button" aria-label="Open command palette" title="Command palette (Ctrl+K)"><span class="cmdk-ic"></span><span class="cmdk-label">Search</span><kbd>Ctrl K</kbd></button>
+      <label class="sr-only" for="project-select">Active project</label>
+      <select id="project-select" title="Active project scope"></select>
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme" aria-pressed="false"></button>
+    </header>
+    <div class="run-progress" id="run-progress" role="status" aria-live="polite" hidden></div>
+    <main class="view" id="view" tabindex="-1" aria-live="off"></main>
+  </div>
+</div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script src="/assets/chart.umd.min.js"></script>
+<script src="/logic.js"></script>
+<script src="/app.js"></script>
+<script src="/views1.js"></script>
+<script src="/views2.js"></script>
+<script src="/views3.js"></script>
+<script src="/cmdk.js"></script>
+<script src="/boot.js"></script>
+</body>
+</html>

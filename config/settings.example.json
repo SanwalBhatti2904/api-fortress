@@ -1,0 +1,11 @@
+{
+  "default_mode": "passive",
+  "max_concurrency": 4,
+  "request_timeout_sec": 15,
+  "max_requests_per_run": 400,
+  "request_delay_ms": 150,
+  "rate_probe_count": 8,
+  "allow_private_networks": false,
+  "verify_tls": true,
+  "data_retention_days": 90
+}

@@ -1,0 +1,8 @@
+{
+  "project": "Retail API",
+  "environment": "staging",
+  "authorized_targets": [
+    {"host": "api.staging.example.com", "note": "staging cluster"},
+    {"host": "api.staging.example.com:8443", "note": "internal gateway"}
+  ]
+}
