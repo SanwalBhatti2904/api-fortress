@@ -13,14 +13,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/apifortress/api-fortress/internal/analyzer"
-	"github.com/apifortress/api-fortress/internal/authz"
-	"github.com/apifortress/api-fortress/internal/checks"
-	"github.com/apifortress/api-fortress/internal/httpclient"
-	"github.com/apifortress/api-fortress/internal/redact"
-	"github.com/apifortress/api-fortress/internal/secrets"
-	"github.com/apifortress/api-fortress/internal/storage"
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/analyzer"
+	"github.com/SanwalBhatti2904/api-fortress/internal/authz"
+	"github.com/SanwalBhatti2904/api-fortress/internal/checks"
+	"github.com/SanwalBhatti2904/api-fortress/internal/httpclient"
+	"github.com/SanwalBhatti2904/api-fortress/internal/redact"
+	"github.com/SanwalBhatti2904/api-fortress/internal/secrets"
+	"github.com/SanwalBhatti2904/api-fortress/internal/storage"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 // Mode selects the assessment mode.

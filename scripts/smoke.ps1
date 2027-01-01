@@ -42,7 +42,8 @@ function WaitRun($aid, $secs = 60) { for ($i = 0; $i -lt $secs * 2; $i++) { $r =
 try {
   Write-Host "== starting stack"
   $procs += Start-Process -FilePath $Mock -PassThru -RedirectStandardOutput "$Work/mock.out" -RedirectStandardError "$Work/mock.err" @hide
-  $args = @("-open=false", "-addr", "127.0.0.1:$Port", "-data", "$Work/data", "-web", (Join-Path $Root "web"))
+  Set-Content -Path "$Work/sys.off.json" -Value '{"local_test_mode": false}'
+  $args = @("-open=false", "-addr", "127.0.0.1:$Port", "-data", "$Work/data", "-web", (Join-Path $Root "web"), "-sysconfig", "$Work/sys.off.json")
   if (Test-Path $Analyzer) { $args += @("-analyzer", $Analyzer) }
   $procs += Start-Process -FilePath $App -ArgumentList $args -PassThru -RedirectStandardOutput "$Work/app.out" -RedirectStandardError "$Work/app.err" @hide
   # safety-probe target: records every request it receives
@@ -54,7 +55,7 @@ try {
   for ($i = 0; $i -lt 60; $i++) { if ((Req GET "/api/health").Code -eq 200) { break }; Start-Sleep -Milliseconds 250 }
 
   Write-Host "== health, meta, headers"
-  $r = Req GET "/api/health"; ExpectEq "GET /api/health" $r.Code 200; ExpectEq "version" $r.Json.version "1.1.0"
+  $r = Req GET "/api/health"; ExpectEq "GET /api/health" $r.Code 200; ExpectEq "version" $r.Json.version "1.2.0"
   ExpectTrue "CSP header present" ("$($r.Headers['Content-Security-Policy'])" -match "script-src 'self'")
 
   Write-Host "== settings (partial update must not clobber TLS verification)"

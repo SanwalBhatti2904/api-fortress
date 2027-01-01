@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 // DashboardStats aggregates all dashboard figures in one call.

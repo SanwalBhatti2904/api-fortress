@@ -1,17 +1,20 @@
 /* Command palette (Ctrl/Cmd+K) and keyboard shortcuts. */
 "use strict";
 (function () {
-  const VIEW_KEYS = { d: "dashboard", t: "threat", e: "discovery", o: "owasp", a: "attacks", i: "incidents", v: "vulnerabilities", s: "specs", p: "openapi", l: "iplists", r: "rules", h: "history", c: "settings" };
+  const VIEW_KEYS = { n: "directscan", d: "dashboard", t: "threat", e: "discovery", o: "owasp", a: "attacks", i: "incidents", v: "vulnerabilities", s: "specs", p: "openapi", l: "iplists", r: "rules", h: "history", c: "settings" };
   const isTyping = (el) => el && (el.matches && el.matches("input, textarea, select, [contenteditable]"));
 
   function currentPid() { return state.currentProject || (state.projects[0] && state.projects[0].id) || null; }
 
   function baseCommands() {
-    const cmds = Object.keys(VIEW_KEYS).map((k) => ({
+    const allowed = (p) => !window.isPageAllowed || window.isPageAllowed(p);
+    const direct = !!(window.AF_META && window.AF_META.direct_scan_only_ui);
+    const showDirect = !!(window.AF_META && window.AF_META.local_test_mode);
+    const cmds = Object.keys(VIEW_KEYS).filter((k) => allowed(VIEW_KEYS[k]) && (VIEW_KEYS[k] !== "directscan" || showDirect)).map((k) => ({
       id: "go-" + VIEW_KEYS[k], label: "Go to " + routes[VIEW_KEYS[k]].title, hint: "g " + k, icon: "gauge",
       run: () => navigate(VIEW_KEYS[k]),
     }));
-    cmds.push(
+    const extra = [
       { id: "theme", label: "Toggle light / dark theme", hint: "", icon: "sun", run: () => toggleTheme() },
       { id: "passive", label: "Run passive assessment (no requests)", hint: "", icon: "play", run: () => { const p = currentPid(); p ? startAssessment(p, "passive") : toast("No project", "Create a project first", "warn"); } },
       { id: "active", label: "Run active assessment…", hint: "", icon: "zap", run: () => { const p = currentPid(); p ? confirmActiveAssessment(p) : toast("No project", "Create a project first", "warn"); } },
@@ -19,7 +22,10 @@
       { id: "newproj", label: "Create new project", hint: "", icon: "plus", run: () => openProjectModal() },
       { id: "import", label: "Import OpenAPI spec", hint: "", icon: "upload", run: () => { const p = currentPid(); if (!p) return toast("No project", "Create a project first", "warn"); navigate("discovery").then(() => openImportModal(p)); } },
       { id: "help", label: "Keyboard shortcuts", hint: "?", icon: "info", run: () => showShortcuts() },
-    );
+    ];
+    // project-based commands are hidden in the direct-scan-only dashboard
+    const projectCmds = new Set(["passive", "active", "newproj", "import"]);
+    cmds.push(...extra.filter((c) => !(direct && projectCmds.has(c.id))));
     return cmds;
   }
 
@@ -29,7 +35,7 @@
         <div><kbd>Ctrl</kbd>+<kbd>K</kbd></div><div>Command palette (views, actions, endpoint search)</div>
         <div><kbd>?</kbd></div><div>This help</div>
         <div><kbd>Esc</kbd></div><div>Close dialog / palette</div>
-        ${Object.keys(VIEW_KEYS).map((k) => `<div><kbd>g</kbd> <kbd>${k}</kbd></div><div>${esc(routes[VIEW_KEYS[k]].title)}</div>`).join("")}
+        ${Object.keys(VIEW_KEYS).filter((k) => (!window.isPageAllowed || window.isPageAllowed(VIEW_KEYS[k])) && (VIEW_KEYS[k] !== "directscan" || (window.AF_META && window.AF_META.local_test_mode))).map((k) => `<div><kbd>g</kbd> <kbd>${k}</kbd></div><div>${esc(routes[VIEW_KEYS[k]].title)}</div>`).join("")}
       </div>`);
   }
 
@@ -109,7 +115,7 @@
     if (gPending) {
       gPending = false; clearTimeout(gTimer);
       const page = VIEW_KEYS[e.key.toLowerCase()];
-      if (page) { e.preventDefault(); navigate(page); }
+      if (page && (!window.isPageAllowed || window.isPageAllowed(page)) && (page !== "directscan" || (window.AF_META && window.AF_META.local_test_mode))) { e.preventDefault(); navigate(page); }
       return;
     }
     if (e.key === "g") { gPending = true; gTimer = setTimeout(() => { gPending = false; }, 900); }

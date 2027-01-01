@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apifortress/api-fortress/internal/httpclient"
-	"github.com/apifortress/api-fortress/internal/redact"
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/httpclient"
+	"github.com/SanwalBhatti2904/api-fortress/internal/redact"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 // ---------- HTTPS enforcement ----------

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 // A database created by v1.0.0 (schema v2) must upgrade in place to v3 with

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apifortress/api-fortress/internal/analyzer"
-	"github.com/apifortress/api-fortress/internal/engine"
-	"github.com/apifortress/api-fortress/internal/secrets"
-	"github.com/apifortress/api-fortress/internal/storage"
+	"github.com/SanwalBhatti2904/api-fortress/internal/analyzer"
+	"github.com/SanwalBhatti2904/api-fortress/internal/engine"
+	"github.com/SanwalBhatti2904/api-fortress/internal/secrets"
+	"github.com/SanwalBhatti2904/api-fortress/internal/storage"
 )
 
 // newTestServer builds a server backed by a temp database and a mock upstream.

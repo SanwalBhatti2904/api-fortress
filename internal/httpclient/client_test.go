@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apifortress/api-fortress/internal/authz"
+	"github.com/SanwalBhatti2904/api-fortress/internal/authz"
 )
 
 // policyWith authorizes the full origin (host:port) of the given URL so

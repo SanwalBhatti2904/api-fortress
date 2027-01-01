@@ -1,4 +1,4 @@
-module github.com/apifortress/api-fortress
+module github.com/SanwalBhatti2904/api-fortress
 
 go 1.24.4
 

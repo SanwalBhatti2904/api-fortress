@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 func sampleData() *Data {

@@ -356,7 +356,9 @@ function skeletonView() {
 
 let navToken = 0;
 async function navigate(page) {
-  if (!routes[page]) page = "dashboard";
+  if (!routes[page]) page = window.defaultPage || "dashboard";
+  // local test mode with the direct-scan-only UI hides every other view
+  if (window.isPageAllowed && !window.isPageAllowed(page)) page = window.defaultPage || "dashboard";
   currentPage = page;
   window.__redrawCharts = null;
   if (location.hash !== "#/" + page) location.hash = "#/" + page;
@@ -399,6 +401,6 @@ function closeSidebar() {
 }
 
 window.addEventListener("hashchange", () => {
-  const page = (location.hash || "#/dashboard").replace(/^#\//, "");
+  const page = (location.hash || "#/" + (window.defaultPage || "dashboard")).replace(/^#\//, "");
   if (page !== currentPage) navigate(page);
 });

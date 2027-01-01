@@ -18,15 +18,16 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/apifortress/api-fortress/internal/analyzer"
-	"github.com/apifortress/api-fortress/internal/authz"
-	"github.com/apifortress/api-fortress/internal/engine"
-	"github.com/apifortress/api-fortress/internal/openapi"
-	"github.com/apifortress/api-fortress/internal/redact"
-	"github.com/apifortress/api-fortress/internal/reports"
-	"github.com/apifortress/api-fortress/internal/secrets"
-	"github.com/apifortress/api-fortress/internal/storage"
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/analyzer"
+	"github.com/SanwalBhatti2904/api-fortress/internal/authz"
+	"github.com/SanwalBhatti2904/api-fortress/internal/engine"
+	"github.com/SanwalBhatti2904/api-fortress/internal/openapi"
+	"github.com/SanwalBhatti2904/api-fortress/internal/redact"
+	"github.com/SanwalBhatti2904/api-fortress/internal/reports"
+	"github.com/SanwalBhatti2904/api-fortress/internal/secrets"
+	"github.com/SanwalBhatti2904/api-fortress/internal/storage"
+	"github.com/SanwalBhatti2904/api-fortress/internal/sysconfig"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 // Server bundles the application dependencies.
@@ -39,6 +40,9 @@ type Server struct {
 	dataDir string
 	// allowedHost is the concrete non-loopback bind address, if any.
 	allowedHost string
+	// local test mode (sys.config.json): loopback-only direct scans, set once at startup
+	localTest  bool
+	directOnly bool
 }
 
 // New creates the server.
@@ -47,7 +51,7 @@ func New(store *storage.Store, sec *secrets.Store, eng *engine.Engine, bridge *a
 }
 
 // Version is the application version reported by /api/health and /api/meta.
-const Version = "1.1.0"
+const Version = "1.2.0"
 
 // SetListenAddr tells the Origin/Host guard which concrete address the server
 // is bound to, so a deliberately chosen non-loopback bind (e.g. a LAN IP) keeps
@@ -64,6 +68,13 @@ func (s *Server) SetListenAddr(addr string) {
 	s.allowedHost = strings.ToLower(host)
 }
 
+// SetLocalTest applies sys.config.json. Call before Routes(); the mode cannot
+// be changed afterwards and has no API to toggle it.
+func (s *Server) SetLocalTest(c sysconfig.Config) {
+	s.localTest = c.LocalTestMode
+	s.directOnly = c.DirectScanOnly()
+}
+
 // Routes builds the router.
 func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
@@ -75,6 +86,12 @@ func (s *Server) Routes() http.Handler {
 		// health & meta
 		r.Get("/health", s.handleHealth)
 		r.Get("/meta", s.handleMeta)
+
+		// local test mode only: loopback direct scans (routes do not exist otherwise)
+		if s.localTest {
+			r.Get("/direct-scan/status", s.handleDirectScanStatus)
+			r.Post("/direct-scan", s.handleDirectScan)
+		}
 
 		// dashboard
 		r.Get("/stats", s.handleStats)
@@ -304,6 +321,9 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"rust_analyzer": analyzerAvailable,
 		"data_dir":      s.dataDir,
 		"privacy":       "local-first: no telemetry, no cloud, no external AI",
+		// local test mode (sys.config.json); always present so the UI can decide its layout
+		"local_test_mode":     s.localTest,
+		"direct_scan_only_ui": s.directOnly,
 	})
 }
 
@@ -735,8 +755,21 @@ func (s *Server) handleImportOpenAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	imported := 0
-	skipped := 0
+	imported, skipped := s.importOperations(id, doc, host, scheme)
+	writeJSON(w, 201, map[string]any{
+		"imported": imported,
+		"skipped":  skipped,
+		"title":    doc.Title,
+		"flavor":   doc.SpecFlavor,
+		"host":     host,
+		"warnings": doc.Warnings,
+	})
+}
+
+// importOperations upserts every operation of a parsed spec as an endpoint of
+// the project, on the given (already authorized) host. Shared by the normal
+// import endpoint and local-test direct scans.
+func (s *Server) importOperations(projectID int64, doc *openapi.Doc, host, scheme string) (imported, skipped int) {
 	for _, op := range doc.Operations {
 		authType := authTypeFromSecurity(op.Security, doc.SpecFlavor)
 		var schemaJSON string
@@ -749,7 +782,7 @@ func (s *Server) handleImportOpenAPI(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		e := types.Endpoint{
-			ProjectID: id, Host: host, Scheme: scheme, Method: op.Method, Path: op.Path,
+			ProjectID: projectID, Host: host, Scheme: scheme, Method: op.Method, Path: op.Path,
 			Group: strings.Join(op.Tags, ","), AuthType: authType, Status: "pending",
 			SchemaJSON: schemaJSON, Source: doc.SpecFlavor,
 		}
@@ -759,14 +792,7 @@ func (s *Server) handleImportOpenAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		imported++
 	}
-	writeJSON(w, 201, map[string]any{
-		"imported": imported,
-		"skipped":  skipped,
-		"title":    doc.Title,
-		"flavor":   doc.SpecFlavor,
-		"host":     host,
-		"warnings": doc.Warnings,
-	})
+	return imported, skipped
 }
 
 func hostAndSchemeFromURL(u string) (host, scheme string) {
@@ -843,29 +869,43 @@ func (s *Server) handleStartAssessment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	targets, _ := s.store.ListTargets(id)
+	a, err := s.startAssessment(id, mode, req.EndpointIDs, policyFor(targets, s.currentSettings()), nil)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 202, a)
+}
+
+// startAssessment records and launches an assessment with the given policy.
+// extra is merged into the assessment's config JSON (audit trail, e.g. local_test).
+func (s *Server) startAssessment(projectID int64, mode string, endpointIDs []int64, policy *authz.Policy, extra map[string]any) (*types.Assessment, error) {
 	settings := s.currentSettings()
-	a := types.Assessment{ProjectID: id, Mode: mode, Status: "running"}
-	cfgJSON, _ := json.Marshal(map[string]any{
+	a := &types.Assessment{ProjectID: projectID, Mode: mode, Status: "running"}
+	cfg := map[string]any{
 		"max_concurrency": settings.MaxConcurrency,
 		"timeout_sec":     settings.RequestTimeoutSec,
 		"max_requests":    settings.MaxRequestsPerRun,
 		"delay_ms":        settings.ReqDelayMs,
 		"rate_probe":      settings.RateProbeCount,
-	})
+	}
+	for k, v := range extra {
+		cfg[k] = v
+	}
+	cfgJSON, _ := json.Marshal(cfg)
 	a.ConfigJSON = string(cfgJSON)
-	if err := s.store.CreateAssessment(&a); err != nil {
-		writeErr(w, 500, err.Error())
-		return
+	if err := s.store.CreateAssessment(a); err != nil {
+		return nil, err
 	}
-
-	targets, _ := s.store.ListTargets(id)
-	policy := policyFor(targets, settings)
-	cfg := engine.Config{ProjectID: id, Mode: engine.Mode(mode), EndpointIDs: req.EndpointIDs, Settings: settings}
-	if err := s.engine.Start(&a, cfg, policy); err != nil {
-		writeErr(w, 500, err.Error())
-		return
+	// The engine goroutine mutates *a (progress, counters) from here on, so the value
+	// returned for JSON encoding must be a snapshot taken BEFORE it starts.
+	snapshot := *a
+	ecfg := engine.Config{ProjectID: projectID, Mode: engine.Mode(mode), EndpointIDs: endpointIDs, Settings: settings}
+	if err := s.engine.Start(a, ecfg, policy); err != nil {
+		return nil, err
 	}
-	writeJSON(w, 202, a)
+	return &snapshot, nil
 }
 
 func (s *Server) handleListAssessments(w http.ResponseWriter, r *http.Request) {

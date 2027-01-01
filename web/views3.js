@@ -427,7 +427,7 @@ function trackAssessment(aid, mode) {
         if (window.refreshBadge) window.refreshBadge();
         toast(`Assessment #${aid} ${a.status}`, `${a.findings} finding(s), ${a.requests} request(s)`, a.status === "completed" ? "ok" : "warn",
           a.status === "completed" && a.findings > 0 ? { label: "View findings", fn: () => { vulnState.assessment = aid; vulnState.page = 1; vulnState.severity = ""; vulnState.q = ""; navigate("vulnerabilities"); } } : undefined);
-        if (currentPage === "history") navigate("history");
+        if (currentPage === "history" || currentPage === "directscan") navigate(currentPage);
         trackHideTimer = setTimeout(() => { const el = $("#run-progress"); if (el && el.dataset.assessment === String(aid)) el.hidden = true; }, 8000);
       }
     } catch (e) { clearInterval(trackTimer); }

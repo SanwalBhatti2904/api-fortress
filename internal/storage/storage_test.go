@@ -3,7 +3,7 @@ package storage
 import (
 	"testing"
 
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 func openTest(t *testing.T) *Store {

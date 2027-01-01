@@ -1,6 +1,6 @@
 # API Fortress — API Security Auditor
 
-**A local-first, privacy-first API security auditing tool for Go + Rust.**  ·  **v1.1.0**
+**A local-first, privacy-first API security auditing tool for Go + Rust.**  ·  **v1.2.0**  ·  [GitHub repository](https://github.com/SanwalBhatti2904/api-fortress)
 
 API Fortress helps developers and security researchers inventory APIs, inspect
 their security configuration, identify common weaknesses and evaluate API
@@ -47,6 +47,26 @@ behavior — entirely from your own machine.
   AI, secrets encrypted at rest (scrypt + AES-256-GCM), sensitive data
   redacted everywhere. Strict Content-Security-Policy; Chart.js is bundled.
 
+## What's new in 1.2 — local test mode for teams
+
+Your team can now test API Fortress **completely locally**, with no project
+setup, target authorization or confirmation prompt. Edit one file —
+[`sys.config.json`](sys.config.json) — set `"local_test_mode": true`, restart, and the
+dashboard becomes a **Direct Scan** page: type a local address, press *Scan now*.
+
+![Direct Scan page in local test mode](docs/img/direct-scan.png)
+
+It is deliberately narrow, because the authorization rules are what make this tool safe:
+
+| Relaxed in local test mode | **Never** relaxed |
+| --- | --- |
+| No project / authorized-target setup first | Only **loopback** addresses (`localhost`, `127.x.x.x`, `::1`) are accepted; everything else is a 403 |
+| No "I am authorized" confirmation dialog for active scans | Only **GET, HEAD, OPTIONS** are ever sent |
+| Dashboard reduced to Direct Scan + results | Cloud-metadata addresses stay blocked; redirects to any other host or port are refused |
+| Private-network toggle not needed (per scan, loopback only) | The mode is read **only at startup** from the file — no API or web page can switch it on, and the app **refuses to start** in this mode on a non-loopback `-addr` |
+
+Details, the team workflow and how to turn it off: **[USAGE.md → Local test mode](USAGE.md#0-local-test-mode-team-testing)**.
+
 ## What's new in 1.1
 
 | Area | Highlights |
@@ -67,30 +87,68 @@ Full list: **CHANGELOG.md**.
 | --- | --- | --- |
 | ![Light](docs/img/dashboard-light.png) | ![Mobile](docs/img/mobile-dashboard.png) | ![Palette](docs/img/command-palette.png) |
 
+## How it flows
+
+**Normal flow (real assessments)** — every host must be authorized first:
+
+```mermaid
+flowchart LR
+  A["Create project"] --> B["Authorize target<br/>(host or host:port)"] --> C["Import OpenAPI spec<br/>or add endpoints"]
+  C --> DMode
+  D -- Passive --> E["Spec-only analysis<br/>(sends nothing)"]
+  D -- Active --> F["Confirm you are<br/>authorized"] --> G["GET / HEAD / OPTIONS probes<br/>(budgeted, paced)"]
+  E --> H["Findings"]
+  G --> H
+  H --> I["Reports: HTML · PDF · JSON · CSV"]
+```
+
+**Local test flow (team testing on one machine)** — enabled by `sys.config.json`:
+
+```mermaid
+flowchart LR
+  S["sys.config.json<br/>local_test_mode: true"] --> R["Restart app<br/>(loopback bind only)"] --> U["Direct Scan page"]
+  U --> VLoopback address?
+  V -- "no" --> X["Rejected (403)"]
+  V -- "yes" --> Y["Auto-created 'Local Test' project<br/>+ authorized loopback target"]
+  Y --> Z["Passive or Active scan<br/>GET / HEAD / OPTIONS only"] --> H["Findings · History · Reports"]
+```
+
 ## Quick start
 
 ```bash
-# build everything (see INSTALLATION.md for prerequisites)
+# 1. get the code
+git clone https://github.com/SanwalBhatti2904/api-fortress.git
+cd api-fortress
+
+# 2. build (needs Go >= 1.24.4; Rust is optional) — see INSTALLATION.md
 ./scripts/build-linux.sh
 
-# terminal 1: the deliberately vulnerable local mock API (safe test target)
-./build/linux-amd64/mockapi &
+# 3. terminal 1: the deliberately vulnerable local mock API (a safe test target)
+./build/linux-amd64/mockapi
 
-# terminal 2: the app (finds ./web and the Rust analyzer automatically)
+# 4. terminal 2: the app (finds ./web, ./sys.config.json and the Rust analyzer automatically)
 ./build/linux-amd64/apifortress
 ```
 
-Then open http://127.0.0.1:8421. The dashboard's first-run checklist walks you
-through four steps: **create a project → authorize a target → import a spec →
-run an assessment**. For the mock API: authorize `127.0.0.1:9319` (after
-enabling private-network testing in Settings — it is your own machine) and
-import `samples/mock-retail-openapi.json` (paste it into *Import OpenAPI*).
+Then open http://127.0.0.1:8421. (The mock API has no home page — only `/api/v1/...`
+endpoints; you never open it directly.) The dashboard's first-run checklist walks
+you through four steps: **create a project → authorize a target → import a spec →
+run an assessment**. For the mock API: authorize `127.0.0.1:9319` (after enabling
+private-network testing in Settings — it is your own machine) and import
+`samples/mock-retail-openapi.json` (paste it into *Import OpenAPI*).
+
+**Just want to test it locally with your team?** Skip all of that: copy
+`config/sys.config.local-test.example.json` over `sys.config.json`, restart, and use the
+Direct Scan page — see *What's new in 1.2* above. Prefer a ready-made download? Use the
+release ZIP (binaries for Linux, Windows and macOS are inside `build/`).
+
 Full walkthrough: **USAGE.md**.
 
 ## Architecture
 
 - `cmd/apifortress` — application server (Go): REST API, static dashboard,
   assessment engine.
+- `sys.config.json` — startup configuration (local test mode; off by default).
 - `cmd/mockapi` — deliberately vulnerable local mock API for safe testing
   (per-client rate limiting, a deterministic 429 + `Retry-After` fixture).
 - `rust-analyzer/` — high-performance response analyzer (Rust): header
@@ -100,7 +158,7 @@ Full walkthrough: **USAGE.md**.
 - `internal/` — Go packages: authz (authorization boundary), httpclient
   (hardened client), checks (16 security checks), engine (orchestration),
   openapi (spec parsing), storage (SQLite, schema v3), secrets (encrypted
-  vault), reports (HTML/PDF/JSON), redact, server.
+  vault), reports (HTML/PDF/JSON), redact, sysconfig (sys.config.json), server.
 - `web/` — vanilla JS/HTML/CSS dashboard (no build step) with Chart.js
   bundled locally, works offline.
 
@@ -110,12 +168,12 @@ Details: **ARCHITECTURE.md**.
 
 | File | Contents |
 | --- | --- |
-| USAGE.md | Complete walkthrough: setup, projects, imports, assessments, credentials, findings, reports, CSV, shortcuts, test scripts, troubleshooting |
+| USAGE.md | Complete walkthrough (incl. **local test mode for teams**): setup, projects, imports, assessments, credentials, findings, reports, CSV, shortcuts, test scripts, troubleshooting |
 | INSTALLATION.md | Prerequisites, dependency installation, build instructions per OS, platform matrix |
-| ARCHITECTURE.md | Component design, data flow, authorization boundary, analyzer merge, Origin guard |
+| ARCHITECTURE.md | Component design, data flow, authorization boundary, analyzer merge, Origin guard, local test mode |
 | PRIVACY.md | Privacy commitments and data handling |
 | SECURITY.md | Security model, what the tool never does, reporting vulnerabilities |
-| CONTRIBUTING.md | How to contribute, code standards |
+| CONTRIBUTING.md | How to contribute, code standards ([issues](https://github.com/SanwalBhatti2904/api-fortress/issues) · [pull requests](https://github.com/SanwalBhatti2904/api-fortress/pulls)) |
 | CHANGELOG.md | Release history |
 | THIRD_PARTY_NOTICES.md | Attributions (Apache-2.0) |
 
@@ -127,10 +185,18 @@ cd rust-analyzer && cargo test                 # Rust analyzer tests
 node --test web/tests/*.test.js                # frontend logic + contrast tests
 bash scripts/test_authz_live.sh                # live authorization-boundary tests (needs a running app)
 bash scripts/smoke.sh                          # end-to-end curl smoke test with hard assertions
+bash scripts/smoke_local.sh                    # the same rigor for local test mode (sys.config.json)
 pwsh scripts/smoke.ps1                         # same flow in PowerShell
 bash scripts/perf_smoke.sh                     # 60-endpoint performance smoke
 bash scripts/e2e.sh                            # headless-browser happy path (needs Node + Playwright)
+bash scripts/e2e_local.sh                      # headless-browser run of the local test mode / Direct Scan flow
 ```
+
+## Contributing and support
+
+Issues and pull requests are welcome at **https://github.com/SanwalBhatti2904/api-fortress**. Please read CONTRIBUTING.md first —
+changes that touch the authorization boundary need tests proving the invariants still hold.
+Security problems: see SECURITY.md (private advisory).
 
 ## License
 

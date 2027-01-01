@@ -12,8 +12,9 @@ DATA="$(mktemp -d)"; OUT="${AF_E2E_OUT:-$ROOT/e2e-out}"; rm -rf "$OUT"
 ANALYZER=""; [ -x "$BIN/apifortress-analyzer" ] && ANALYZER="-analyzer $BIN/apifortress-analyzer"
 cleanup() { kill ${MOCK_PID:-} ${APP_PID:-} 2>/dev/null || true; rm -rf "$DATA"; }
 trap cleanup EXIT
+echo '{"local_test_mode": false}' >"$DATA/sys.off.json"
 "$BIN/mockapi" >"$DATA/mock.log" 2>&1 & MOCK_PID=$!
-"$BIN/apifortress" -open=false -addr "$APP" -data "$DATA/data" -web "$ROOT/web" $ANALYZER >"$DATA/app.log" 2>&1 & APP_PID=$!
+"$BIN/apifortress" -open=false -addr "$APP" -data "$DATA/data" -web "$ROOT/web" -sysconfig "$DATA/sys.off.json" $ANALYZER >"$DATA/app.log" 2>&1 & APP_PID=$!
 for i in $(seq 1 50); do curl -fs "http://$APP/api/health" >/dev/null 2>&1 && break; sleep 0.2; done
 curl -fs "http://$APP/api/health" >/dev/null || { echo "app did not start"; cat "$DATA/app.log"; exit 1; }
 cd "$ROOT"

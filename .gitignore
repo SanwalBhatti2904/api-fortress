@@ -28,6 +28,7 @@ coverage.html
 
 # Browser end-to-end test output (screenshots, downloaded reports)
 /e2e-out/
+/e2e-local-out/
 node_modules/
 npm-debug.log*
 package-lock.json
@@ -66,3 +67,6 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.log
+
+# API Fortress local startup configuration
+sys.config.json

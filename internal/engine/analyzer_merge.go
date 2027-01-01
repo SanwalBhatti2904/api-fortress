@@ -5,10 +5,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/apifortress/api-fortress/internal/analyzer"
-	"github.com/apifortress/api-fortress/internal/checks"
-	"github.com/apifortress/api-fortress/internal/redact"
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/analyzer"
+	"github.com/SanwalBhatti2904/api-fortress/internal/checks"
+	"github.com/SanwalBhatti2904/api-fortress/internal/redact"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 // MergeStats counts how the Rust analyzer influenced an assessment.

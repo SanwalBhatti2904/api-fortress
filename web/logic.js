@@ -130,7 +130,66 @@
     return score;
   }
 
-  const api = { SEV_ORDER, pageInfo, nextSort, endpointQuery, statusBucket, badgeInfo, compareRuns, onboardingSteps, sparkPoints, csvCell, scoreCommand };
+  /**
+   * Early (client-side) validation of the Direct Scan target. It mirrors the
+   * server's rule: only the literal host "localhost", a dotted-quad 127.x.x.x or
+   * [::1] is accepted. The server is authoritative; this only gives instant feedback.
+   * Returns { ok, scheme, host, path, error }.
+   */
+  function parseDirectTarget(input) {
+    const fail = (error) => ({ ok: false, error });
+    let raw = String(input == null ? "" : input).trim();
+    if (!raw) return fail("Enter a target address, e.g. http://127.0.0.1:8080");
+    const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?([^/?#]*)([^#]*)(#.*)?$/i.exec(raw);
+    if (!m) return fail("That is not a valid address");
+    const scheme = (m[1] || "http").toLowerCase();
+    if (scheme !== "http" && scheme !== "https") return fail("Only http and https addresses can be scanned");
+    const authority = m[2];
+    if (authority.indexOf("@") >= 0) return fail("Credentials inside the address are not allowed (use Settings → Credentials)");
+    let host = authority, port = "";
+    if (authority.charAt(0) === "[") {
+      const end = authority.indexOf("]");
+      if (end < 0) return fail("That is not a valid address");
+      host = authority.slice(0, end + 1);
+      const rest = authority.slice(end + 1);
+      if (rest) { if (rest.charAt(0) !== ":") return fail("That is not a valid address"); port = rest.slice(1); }
+    } else {
+      const c = authority.lastIndexOf(":");
+      if (c >= 0) { host = authority.slice(0, c); port = authority.slice(c + 1); }
+      if (host.indexOf(":") >= 0) return fail("That is not a valid address");
+    }
+    if (!host) return fail("The address has no host");
+    if (!isLoopbackHost(host)) return fail("Local test mode only scans loopback addresses (localhost, 127.x.x.x, ::1). '" + host + "' is not one.");
+    if (port !== "" && !(/^\d{1,5}$/.test(port) && +port >= 1 && +port <= 65535)) return fail("Invalid port '" + port + "'");
+    let path = m[3] || "";
+    if (path.charAt(0) !== "/") path = "";
+    if (path === "/") path = "";
+    return { ok: true, scheme, host: host.toLowerCase() + (port ? ":" + port : ""), path };
+  }
+
+  /** true for "localhost", 127.0.0.0/8 dotted quads and [::1] (no DNS names, no odd IPv4 encodings). */
+  function isLoopbackHost(h) {
+    h = String(h || "").trim().toLowerCase();
+    if (h === "localhost" || h === "[::1]" || h === "::1") return true;
+    const q = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+    if (!q) return false;
+    const n = q.slice(1).map(Number);
+    return n.every((x, i) => x <= 255 && String(x) === q[i + 1]) && n[0] === 127;
+  }
+
+  /** Paths textarea -> clean list (one per line, leading slash enforced, de-duplicated). */
+  function parsePathList(text) {
+    const seen = {}, out = [];
+    String(text || "").split(/\r?\n/).forEach((line) => {
+      let p = line.trim();
+      if (!p) return;
+      if (p.charAt(0) !== "/") p = "/" + p;
+      if (!seen[p]) { seen[p] = true; out.push(p); }
+    });
+    return out;
+  }
+
+  const api = { parseDirectTarget, isLoopbackHost, parsePathList, SEV_ORDER, pageInfo, nextSort, endpointQuery, statusBucket, badgeInfo, compareRuns, onboardingSteps, sparkPoints, csvCell, scoreCommand };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.AFLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);
