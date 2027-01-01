@@ -8,8 +8,9 @@ BIN="${1:-$ROOT/build/linux-amd64}"; [ -x "$BIN/apifortress" ] || BIN="$ROOT/bui
 N="${2:-60}"; PORT="${AF_PORT:-8421}"; B="http://127.0.0.1:$PORT"; WORK="$(mktemp -d)"
 ANALYZER=(); [ -x "$BIN/apifortress-analyzer" ] && ANALYZER=(-analyzer "$BIN/apifortress-analyzer")
 cleanup() { kill ${MOCK_PID:-} ${APP_PID:-} 2>/dev/null; wait 2>/dev/null; rm -rf "$WORK"; }; trap cleanup EXIT
+echo '{"local_test_mode": false}' >"$WORK/sys.off.json"
 "$BIN/mockapi" >/dev/null 2>&1 & MOCK_PID=$!
-"$BIN/apifortress" -open=false -addr "127.0.0.1:$PORT" -data "$WORK/data" -web "$ROOT/web" "${ANALYZER[@]}" >/dev/null 2>&1 & APP_PID=$!
+"$BIN/apifortress" -open=false -addr "127.0.0.1:$PORT" -data "$WORK/data" -web "$ROOT/web" -sysconfig "$WORK/sys.off.json" "${ANALYZER[@]}" >/dev/null 2>&1 & APP_PID=$!
 for i in $(seq 1 60); do curl -fs "$B/api/health" >/dev/null 2>&1 && break; sleep 0.2; done
 J='Content-Type: application/json'; fail=0
 j() { python3 -c "import sys,json;d=json.load(sys.stdin);print($1)"; }

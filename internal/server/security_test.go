@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/apifortress/api-fortress/internal/storage"
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/storage"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 // send issues a request with fully controlled Host/Origin/Referer/Sec-Fetch-Site.

@@ -13,11 +13,12 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/apifortress/api-fortress/internal/analyzer"
-	"github.com/apifortress/api-fortress/internal/engine"
-	"github.com/apifortress/api-fortress/internal/secrets"
-	"github.com/apifortress/api-fortress/internal/server"
-	"github.com/apifortress/api-fortress/internal/storage"
+	"github.com/SanwalBhatti2904/api-fortress/internal/analyzer"
+	"github.com/SanwalBhatti2904/api-fortress/internal/engine"
+	"github.com/SanwalBhatti2904/api-fortress/internal/secrets"
+	"github.com/SanwalBhatti2904/api-fortress/internal/server"
+	"github.com/SanwalBhatti2904/api-fortress/internal/storage"
+	"github.com/SanwalBhatti2904/api-fortress/internal/sysconfig"
 )
 
 func main() {
@@ -27,8 +28,27 @@ func main() {
 		webDir      = flag.String("web", defaultWebDir(), "frontend directory")
 		analyzerBin = flag.String("analyzer", "", "path to the Rust analyzer binary (optional; falls back to Go checks)")
 		openBrowser = flag.Bool("open", true, "open the dashboard in the default browser")
+		sysConfig   = flag.String("sysconfig", "", "path to sys.config.json (default: search ./, next to the binary and two levels up; or $APIFORTRESS_SYSCONFIG)")
 	)
 	flag.Parse()
+
+	// sys.config.json: startup-only configuration (local test mode). Strictly validated,
+	// and checked BEFORE anything is opened so a bad file fails fast and loudly.
+	var exeDir string
+	if exe, err := os.Executable(); err == nil {
+		exeDir = filepath.Dir(exe)
+	}
+	cwd, _ := os.Getwd()
+	sysCfg, err := sysconfig.Load(sysconfig.Find(*sysConfig, exeDir, cwd))
+	if err != nil {
+		log.Fatalf("%v", err)
+	}
+	if err := sysconfig.ValidateBind(sysCfg, *addr); err != nil {
+		log.Fatalf("%v", err)
+	}
+	if sysCfg.Path != "" {
+		log.Printf("sys config: %s (local_test_mode=%v)", sysCfg.Path, sysCfg.LocalTestMode)
+	}
 
 	// Data directory
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
@@ -66,6 +86,7 @@ func main() {
 	// Server
 	srv := server.New(store, vault, eng, bridge, *webDir, *dataDir)
 	srv.SetListenAddr(*addr)
+	srv.SetLocalTest(sysCfg)
 	handler := srv.Routes()
 
 	ln, err := net.Listen("tcp", *addr)
@@ -74,6 +95,9 @@ func main() {
 	}
 	url := fmt.Sprintf("http://%s", ln.Addr().String())
 	fmt.Println(banner(url))
+	if sysCfg.LocalTestMode {
+		fmt.Println(localTestBanner(sysCfg.DirectScanOnly()))
+	}
 
 	if *openBrowser {
 		go func() {
@@ -86,6 +110,22 @@ func main() {
 	if err := http.Serve(ln, handler); err != nil {
 		log.Fatalf("serve: %v", err)
 	}
+}
+
+func localTestBanner(directOnly bool) string {
+	ui := "full dashboard"
+	if directOnly {
+		ui = "direct-scan dashboard"
+	}
+	return `  ┌──────────────────────────────────────────────────────────────────────┐
+  │  LOCAL TEST MODE IS ON (sys.config.json)                             │
+  │  • Direct scans of loopback addresses only (localhost, 127.x, ::1)   │
+  │  • No target authorization or active-scan confirmation prompts       │
+  │  • Still GET/HEAD/OPTIONS only; metadata IPs and redirects blocked   │
+  │  • UI: ` + fmt.Sprintf("%-62s", ui) + `│
+  │  Set "local_test_mode": false (or remove the file) to turn it off.   │
+  └──────────────────────────────────────────────────────────────────────┘
+`
 }
 
 func banner(url string) string {

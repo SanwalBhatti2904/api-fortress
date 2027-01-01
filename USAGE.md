@@ -4,9 +4,112 @@
 > own or have explicit written permission to test. Unauthorized testing may be
 > unlawful.
 
+## 0. Local test mode (team testing)
+
+**What it is.** A startup option for people who just want to try or test API Fortress on
+their own machine. Instead of *create project → authorize target → import spec → confirm →
+scan*, you open the **Direct Scan** page, type a local address and press **Scan now**.
+
+**What it is not.** It is not a way to scan other people's systems. It accepts **loopback
+addresses only** and changes nothing about what the tool is allowed to send. See the table
+below. Real assessments always use the normal flow (sections 1–11).
+
+### Turn it on
+
+1. Open `sys.config.json` in the project root (it ships with `"local_test_mode": false`).
+   Easiest: copy the ready-made example over it —
+   ```bash
+   cp config/sys.config.local-test.example.json sys.config.json
+   ```
+   or edit the value yourself:
+   ```json
+   { "local_test_mode": true, "direct_scan_only_ui": true }
+   ```
+2. **Restart** API Fortress (the file is read once at startup):
+   ```bash
+   ./build/linux-amd64/apifortress          # or the .exe / macOS binary
+   ```
+   You will see a **LOCAL TEST MODE IS ON** box in the terminal, an amber banner in the
+   dashboard, and "Local test mode" in the sidebar footer.
+3. Start the mock API in another terminal (`./build/linux-amd64/mockapi`) if you want something to scan.
+
+Where the file is looked up: `-sysconfig <path>`, then `$APIFORTRESS_SYSCONFIG`, then
+`./sys.config.json`, then next to the binary and up to two folders above it (so
+`build/linux-amd64/apifortress` finds the one in the project root). The file is strictly
+validated — a typo such as `"local_test_mod"` or `"yes"` instead of `true` makes the app
+**refuse to start** with a clear message instead of silently ignoring it.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `local_test_mode` | `false` | Master switch. |
+| `direct_scan_only_ui` | `true` | With local test mode on: show only *Direct Scan, Dashboard, Vulnerabilities, Assessment History, Settings*. `false` keeps the full dashboard and just adds a Direct Scan page. |
+| `_readme` | — | Free text for humans. |
+
+### Use it
+
+1. The landing page is **Direct Scan**.
+2. **Target address** — e.g. `http://127.0.0.1:9319`, `localhost:3000`, `https://127.0.0.1:8443`. Anything that is not
+   `localhost`, `127.x.x.x` or `::1` is rejected, instantly in the form and again by the server.
+3. **Mode** — *Active* (sends GET / HEAD / OPTIONS requests, the default in the UI) or *Passive* (sends nothing).
+4. **Paths to scan** — one per line. Empty means "the path in the address, or `/`". The **Fill mock API example**
+   button fills in the mock API's endpoints.
+5. **OpenAPI spec (optional)** — paste JSON to scan every documented operation. The spec's own `servers`
+   are **ignored**: operations are always scanned on the address you typed. POST/PUT/PATCH/DELETE operations are
+   inventoried but never sent (`SCOPE-002`).
+6. **Scan now.** The progress bar under the header follows you; when it finishes, use **View findings**, the
+   *Findings* button in *Recent direct scans*, or *Assessment History* → Details for the HTML / PDF / JSON / CSV reports.
+
+The form remembers its values while the page is open, so repeated scans do not mean re-typing.
+The first scan automatically creates a project called **Local Test** and authorizes the loopback host in it;
+all direct scans collect there. To send a token, add it under **Settings → Credentials** for that project.
+
+### Exactly what changes (and what never does)
+
+| In local test mode | Normal flow | Local test mode |
+| --- | --- | --- |
+| Project and target authorization before scanning | required | automatic, loopback only |
+| "I am authorized" confirmation for active scans | required | not asked (direct scans only) |
+| *Allow private networks* setting | needed for 127.0.0.1 | not needed; not changed (applies to that one scan, loopback only) |
+| Hosts you can scan | any authorized host | **loopback only** |
+| HTTP methods sent | GET, HEAD, OPTIONS | **GET, HEAD, OPTIONS** (unchanged) |
+| Cloud-metadata addresses (169.254.169.254 …) | blocked | **blocked** (unchanged) |
+| Redirects | every hop re-validated | **every hop re-validated; any other host or port is refused** (unchanged) |
+| Origin / Host protection against malicious web pages | on | **on** (unchanged) |
+| Who can switch the mode on | — | only whoever edits the file and restarts; **no API, dashboard or web page can** |
+| Normal project API (`/api/projects/...`) | strict | **still strict**: confirmation, authorization, metadata blocking all unchanged |
+| Start-up on a non-loopback `-addr` (e.g. `0.0.0.0`) | allowed | **refused** (it would let your network make the server probe its own localhost) |
+
+Every direct-scan assessment is marked `"local_test": true` in its recorded settings (shown in the
+assessment details), so local test results are always distinguishable from real assessments.
+
+### Suggested team workflow
+
+1. Each tester clones the repository, builds (or unzips the release) and copies the example config over `sys.config.json` **on their own machine**.
+2. Start the service under test (or the bundled mock API) on localhost, run a Direct Scan, review findings and reports.
+3. Before any real assessment, set `"local_test_mode": false`, restart, and use the normal flow. **Never commit a `sys.config.json` with the mode on** — the default in the repository is `false`, and a test (`TestShippedConfigs`) fails if it is not.
+
+### Turn it off
+
+Set `"local_test_mode": false` (or delete the file), restart. Your data is kept (the *Local Test* project stays in the normal
+project list); the Direct Scan routes disappear completely (`/api/direct-scan` returns 404).
+
+### API (for scripts, available only in local test mode)
+
+```bash
+curl -X POST http://127.0.0.1:8421/api/direct-scan -H 'Content-Type: application/json' \
+  -d '{"url":"http://127.0.0.1:9319","mode":"active","paths":["/api/v1/status","/api/v1/products"]}'
+# -> 202 {"assessment":{...},"project_id":1,"host":"127.0.0.1:9319","endpoints":2,"mode":"active","local_test":true}
+curl http://127.0.0.1:8421/api/assessments/<id>      # poll until status != running
+curl http://127.0.0.1:8421/api/direct-scan/status    # {"enabled":true,"project_id":1,...}
+```
+Body fields: `url` (required), `mode` (`passive` default | `active`), `paths` (≤ 200), `spec` (OpenAPI JSON text).
+Non-loopback targets return **403**, malformed input **400**, an unparsable spec **422**. Browser requests with a foreign
+`Origin` are refused like everywhere else.
+
 ## 1. Initial setup
 
-1. Build (see INSTALLATION.md) or unpack a release ZIP.
+1. Get the code — `git clone https://github.com/SanwalBhatti2904/api-fortress.git` — and build it (see INSTALLATION.md), or unpack a release ZIP.
+   *Only want to try it quickly on your own machine? See section 0 (local test mode) first.*
 2. Start the mock API (optional, for a safe first run): `./build/linux-amd64/mockapi`
 3. Start the app: `./build/linux-amd64/apifortress` — it finds `web/` and the Rust
    analyzer automatically; the dashboard opens at
@@ -185,6 +288,9 @@ everything including the vault.
 | 0 findings / every request failed on an active run | Ensure the endpoint scheme matches (`http` vs `https` — choose it when adding endpoints; imported specs take it from `servers`); add credentials for authenticated endpoints |
 | "cross-origin request blocked" / "unexpected Host header" | The API only answers its own origin and loopback hostnames. Browsers must use the dashboard URL; scripts (curl) without an `Origin` header are fine. If you bind to a LAN IP with `-addr`, use exactly that address |
 | Assessment notice "request budget was exhausted" | Raise *Max requests per run* in Settings (the per-host cap now scales with your inventory) |
+| "refusing to start" / `unknown field` on startup | `sys.config.json` is invalid or local test mode is on with a non-loopback `-addr`. Fix the file (keys: `local_test_mode`, `direct_scan_only_ui`, `_readme`) or use `-addr 127.0.0.1:8421` |
+| Direct Scan says "not a loopback address" | Only `localhost`, `127.x.x.x` and `::1` are accepted. For anything else use the normal flow (project → authorized target) |
+| Direct Scan page says "Local test mode is off" | Set `"local_test_mode": true` in `sys.config.json` and restart; check the startup log line `sys config: <path>` shows the file you edited |
 | A POST/DELETE endpoint shows only status 405 | That is the OPTIONS probe's status: mutating methods are never sent |
 | Vault "locked" | Set the passphrase in Settings |
 | Rust analyzer inactive (meta badge) | Build `rust-analyzer` or pass `-analyzer <path>`; Go fallback keeps all features |
@@ -195,9 +301,11 @@ everything including the vault.
 | Script | What it does |
 | --- | --- |
 | `scripts/smoke.sh [bin-dir]` | Starts the mock + app on a throw-away data dir and walks the whole flow with hard assertions (HTTP codes, JSON fields, expected finding categories, report validity incl. `%PDF`/`%%EOF`, CSV, credential masking, Origin/Host guards, project scoping, and a logging "safety probe" proving no mutating request reaches a target). Exits non-zero on any failure. |
+| `scripts/smoke_local.sh [bin-dir]` | Local test mode: feature absent when off, startup refusals (non-loopback bind, typo, non-boolean), 18 rejected non-loopback targets, active/passive direct scans, only-safe-methods and cross-port-redirect proofs with logging servers, global settings untouched, normal flow still strict. |
 | `scripts/smoke.ps1` | The same flow for PowerShell (`pwsh` 7+ or Windows PowerShell). |
 | `scripts/perf_smoke.sh [bin-dir] [N]` | Generates an N-endpoint spec (`scripts/gen_perf_spec.py`), runs an active assessment and asserts completion < 60 s, peak RSS < 400 MB, `/api/stats` < 200 ms. `AF_DELAY_MS=150` uses the app's default pacing. |
 | `scripts/e2e.sh [bin-dir]` | Headless-Chromium happy path through the UI only (needs Node + the `playwright` package; a development tool, not part of the app). Asserts zero console errors and zero non-local requests. |
+| `scripts/e2e_local.sh [bin-dir]` | Headless-Chromium run of the Direct Scan flow with a temporary local-test config. |
 | `scripts/test_authz_live.sh [url]` | Authorization-boundary checks against a running app. |
 
-`AF_PORT=NNNN` changes the app port used by the scripts.
+`AF_PORT=NNNN` changes the app port used by the scripts. Every script starts its own app with an explicit `-sysconfig` file, so your own `sys.config.json` never changes their behavior.

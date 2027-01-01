@@ -1,0 +1,5 @@
+{
+  "_readme": "Copy this file to the project root as sys.config.json (replacing the default) and restart API Fortress to enable LOCAL TEST MODE for team testing: a Direct Scan page for loopback addresses (localhost, 127.x.x.x, ::1) with no project setup, target authorization or confirmation prompt. Only GET/HEAD/OPTIONS are sent. The app refuses to start in this mode unless -addr is a loopback address. Never enable it on a shared or exposed machine.",
+  "local_test_mode": true,
+  "direct_scan_only_ui": true
+}

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 	_ "modernc.org/sqlite"
 )
 

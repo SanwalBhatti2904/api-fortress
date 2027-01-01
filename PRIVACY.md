@@ -72,3 +72,9 @@ or returned by the API.
 
 This is a self-hosted tool; there is no vendor server to contact. Questions
 about the source: see CONTRIBUTING.md.
+
+## Local test mode
+
+`sys.config.json` is a local file that is never uploaded. In local test mode the only network traffic API Fortress
+generates is to the loopback address you typed (your own machine); nothing leaves the computer, and the dashboard still
+makes zero non-local requests.

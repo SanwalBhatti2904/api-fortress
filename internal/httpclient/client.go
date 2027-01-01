@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/apifortress/api-fortress/internal/authz"
+	"github.com/SanwalBhatti2904/api-fortress/internal/authz"
 )
 
 // Budget bounds total requests, requests per host and enforces pacing.

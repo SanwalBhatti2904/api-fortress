@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/apifortress/api-fortress/internal/types"
+	"github.com/SanwalBhatti2904/api-fortress/internal/types"
 )
 
 // ---------- Missing authentication (active mode) ----------

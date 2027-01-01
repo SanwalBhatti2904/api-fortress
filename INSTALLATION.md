@@ -1,5 +1,17 @@
 # Installation
 
+Repository: **https://github.com/SanwalBhatti2904/api-fortress**
+
+## Get the code
+
+```bash
+git clone https://github.com/SanwalBhatti2904/api-fortress.git
+cd api-fortress
+```
+
+Or download a release ZIP (it contains the source plus prebuilt binaries in `build/<os>-<arch>/`; see
+*Binary release* below). Updating a clone later: `git pull`, then rebuild.
+
 ## Prerequisites
 
 - Go ≥ 1.24.4 (the `go` directive in `go.mod`; tested with 1.24.13). Distribution
@@ -73,6 +85,41 @@ The cross-compiled binaries were only checked with `file` (correct executable
 format). The Rust analyzer ships for Linux x86_64 only; elsewhere the app uses
 its built-in Go analysis, which implements the same rules (the sidebar footer
 shows `Rust analyzer: active` or `Go fallback`).
+
+## First run (from a clone)
+
+```bash
+./scripts/build-linux.sh                    # Go binaries (+ Rust analyzer if cargo exists), vet, tests
+./build/linux-amd64/mockapi &               # optional safe test target on 127.0.0.1:9319
+./build/linux-amd64/apifortress             # dashboard at http://127.0.0.1:8421
+```
+
+The app finds `web/`, `sys.config.json` and the analyzer by itself; use `-web`, `-sysconfig`, `-analyzer`,
+`-addr` and `-data` to override (`apifortress -h` lists everything). `go install` is **not** enough on its own
+because the dashboard files in `web/` must be present — clone the repository or use the release ZIP.
+
+Verify the installation: `bash scripts/smoke.sh` (see USAGE.md §14).
+
+## Configuration: sys.config.json (local test mode)
+
+`sys.config.json` in the project root is read **once at startup**. It ships with local test mode **off**:
+
+```json
+{ "local_test_mode": false, "direct_scan_only_ui": true }
+```
+
+To let a team test completely locally (Direct Scan page, loopback addresses only, no authorization or
+confirmation prompts) copy the example over it and restart:
+
+```bash
+cp config/sys.config.local-test.example.json sys.config.json     # Windows: copy config\sys.config.local-test.example.json sys.config.json
+./build/linux-amd64/apifortress
+```
+
+Rules to know: the app **refuses to start** with local test mode on unless `-addr` is a loopback address (the default
+`127.0.0.1:8421` is); an invalid or misspelled file is a startup error, not silently ignored; the file is searched
+as `-sysconfig`, `$APIFORTRESS_SYSCONFIG`, `./`, next to the binary and up to two folders above. Full description:
+USAGE.md §0. Do not commit a `sys.config.json` that turns the mode on.
 
 ## Data locations
 

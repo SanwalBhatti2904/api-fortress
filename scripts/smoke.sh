@@ -25,6 +25,7 @@ req() { local m=$1 p=$2 d=${3:-}; shift 3 2>/dev/null || shift 2
 py() { python3 -c "import sys,json; d=json.load(open('$WORK/body')); print($1)" 2>/dev/null; }
 
 echo "== starting stack"
+echo '{"local_test_mode": false}' >"$WORK/sys.off.json"
 "$BIN/mockapi" >"$WORK/mock.log" 2>&1 & MOCK_PID=$!
 python3 - >>"$WORK/probe.log" 2>&1 <<'PY' & LOG_PID=$!
 import http.server,sys
@@ -36,12 +37,12 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
 http.server.HTTPServer(("127.0.0.1",9555),H).serve_forever()
 PY
-"$BIN/apifortress" -open=false -addr "127.0.0.1:$PORT" -data "$WORK/data" -web "$ROOT/web" "${ANALYZER[@]}" >"$WORK/app.log" 2>&1 & APP_PID=$!
+"$BIN/apifortress" -open=false -addr "127.0.0.1:$PORT" -data "$WORK/data" -web "$ROOT/web" -sysconfig "$WORK/sys.off.json" "${ANALYZER[@]}" >"$WORK/app.log" 2>&1 & APP_PID=$!
 for i in $(seq 1 60); do curl -fs "$B/api/health" >/dev/null 2>&1 && break; sleep 0.2; done
 
 echo "== health, meta, headers"
 req GET /api/health; expect_eq "GET /api/health" "$CODE" 200
-expect_eq "version" "$(py "d['version']")" "1.1.0"
+expect_eq "version" "$(py "d['version']")" "1.2.0"
 req GET /api/meta; expect_eq "meta privacy statement" "$(py "'no telemetry' in d['privacy']")" "True"
 HDRS=$(curl -s -D - -o /dev/null "$B/api/health")
 echo "$HDRS" | grep -qi "content-security-policy: .*script-src 'self'" && ok "CSP header present" || bad "CSP header present"

@@ -96,3 +96,41 @@ test('scoreCommand requires every token and prefers early/word-start matches', (
   assert.equal(L.scoreCommand('Anything', ''), 1);
   assert.equal(L.scoreCommand('Assessment History', 'hist ass') > 0, true);
 });
+
+test('parseDirectTarget accepts only loopback addresses (mirrors the server)', () => {
+  const ok = {
+    '127.0.0.1:9319': ['http', '127.0.0.1:9319', ''],
+    'http://localhost:3000': ['http', 'localhost:3000', ''],
+    'https://127.0.0.1:8443/api/v1': ['https', '127.0.0.1:8443', '/api/v1'],
+    '  HTTP://LocalHost:80/ ': ['http', 'localhost:80', ''],
+    'http://[::1]:8080/x': ['http', '[::1]:8080', '/x'],
+    'http://127.5.5.5': ['http', '127.5.5.5', ''],
+  };
+  for (const [input, [scheme, host, path]] of Object.entries(ok)) {
+    const r = L.parseDirectTarget(input);
+    assert.equal(r.ok, true, input);
+    assert.deepEqual([r.scheme, r.host, r.path], [scheme, host, path], input);
+  }
+  const bad = ['', '   ', 'http://', 'http://:80', 'example.com', 'http://8.8.8.8', 'http://10.0.0.5:8080', 'http://192.168.1.1',
+    'http://169.254.169.254/latest', 'http://[fe80::1]/', 'http://0.0.0.0:80', 'http://[::]:80', 'http://127.0.0.1.evil.com',
+    'http://localhost.evil.com', 'http://sub.localhost', 'http://127.0.0.1@evil.com/', 'http://user:pw@127.0.0.1', 'http://2130706433',
+    'http://0x7f.0.0.1', 'http://017700000001', 'http://127.000.000.001', 'http://127.0.0.256', 'ftp://127.0.0.1', 'file:///etc/passwd',
+    'javascript:alert(1)', 'http://127.0.0.1:99999', 'http://127.0.0.1:0', 'http://127.0.0.1:abc', 'http://::1:80'];
+  for (const input of bad) {
+    const r = L.parseDirectTarget(input);
+    assert.equal(r.ok, false, 'should be rejected: ' + JSON.stringify(input));
+    assert.ok(r.error && r.error.length > 5);
+  }
+  assert.equal(L.parseDirectTarget(null).ok, false);
+});
+
+test('isLoopbackHost is strict about encodings', () => {
+  for (const h of ['localhost', 'LOCALHOST', '127.0.0.1', '127.255.255.254', '[::1]']) assert.equal(L.isLoopbackHost(h), true, h);
+  for (const h of ['', 'localhost.evil.com', '128.0.0.1', '10.0.0.1', '127.0.0.1.1', '127.0.1', '1.127.0.0', 'LOCALHOST.']) assert.equal(L.isLoopbackHost(h), false, h);
+});
+
+test('parsePathList cleans, prefixes and de-duplicates', () => {
+  assert.deepEqual(L.parsePathList('/a\r\n b \n\n/a\n/c?x=1\n'), ['/a', '/b', '/c?x=1']);
+  assert.deepEqual(L.parsePathList(''), []);
+  assert.deepEqual(L.parsePathList(undefined), []);
+});

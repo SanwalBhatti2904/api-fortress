@@ -1,6 +1,6 @@
 # Build API Fortress on Windows 10/11 x64 (PowerShell).
 # Prerequisites: Go >= 1.22 (go.exe on PATH). Rust optional (analyzer).
-# Windows is cross-compiled and NOT runtime-tested by the project author (v1.1 smoke.ps1 was executed on PowerShell 7 / Linux only).
+# Windows is cross-compiled and NOT runtime-tested by the project author (smoke.ps1 was executed on PowerShell 7 / Linux only).
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 $Out = "build\windows-amd64"

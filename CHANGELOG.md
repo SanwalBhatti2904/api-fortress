@@ -3,6 +3,66 @@
 All notable changes to API Fortress. Format follows Keep a Changelog;
 versioning is semantic.
 
+## [1.2.0] — 2026-12-30
+
+### Added — local test mode for team testing
+- **`sys.config.json`** (project root; startup-only, strictly validated). `"local_test_mode": true` turns the dashboard into a
+  **Direct Scan** page: type a loopback address, press *Scan now* — no project setup, no target authorization, no
+  active-scan confirmation dialog. Optional `"direct_scan_only_ui"` (default `true`) restricts the dashboard to
+  *Direct Scan, Dashboard, Vulnerabilities, Assessment History, Settings*; `false` keeps the full UI and adds Direct Scan.
+- **`POST /api/direct-scan`** and **`GET /api/direct-scan/status`**, registered **only** when the mode is on (404 otherwise).
+  Accepts `url`, `mode` (`passive` default | `active`), `paths` (≤ 200) and an optional OpenAPI `spec` (its own `servers` are ignored).
+  Creates/reuses the project **Local Test** and authorizes the validated host there. Each run is recorded with `"local_test": true`.
+- `/api/meta` reports `local_test_mode` and `direct_scan_only_ui`.
+- `-sysconfig <path>` flag, `$APIFORTRESS_SYSCONFIG`, and discovery next to the binary / up to two folders above it.
+  `config/sys.config.local-test.example.json` is a ready-to-copy "on" file.
+- Startup banner, amber in-app banner, sidebar footer note; command palette and `g n` shortcut aware of the mode.
+- New scripts: `scripts/smoke_local.sh`, `scripts/e2e_local.sh` (+ `e2e/local_test_mode.js`). Existing scripts now pass an explicit
+  `-sysconfig` so a user's own `sys.config.json` never changes their results.
+
+### Security properties of local test mode (all tested)
+- **Never relaxed:** GET/HEAD/OPTIONS only; cloud-metadata addresses blocked; redirects re-validated (a redirect to another host *or
+  another loopback port* is not followed); Origin/Host guard applies; the normal `/api/projects/...` flow still requires
+  authorization and `confirm:true`.
+- **Loopback only:** literal `localhost`, `127.0.0.0/8` IPv4 literals, `::1`. DNS names, `userinfo@` tricks, decimal/hex/octal IPv4, `0.0.0.0`,
+  private/link-local ranges, non-http schemes and bad ports are rejected (403).
+- **The app refuses to start** in this mode unless `-addr` is a loopback address, and refuses an unknown key, a non-boolean value, or a
+  malformed file. A test asserts the shipped `sys.config.json` has the mode **off**.
+- Global settings are never modified by a direct scan (`allow_private_networks` stays as configured).
+
+### Changed
+- **Go module path is now `github.com/SanwalBhatti2904/api-fortress`** (was a placeholder) to match the repository.
+- Spec import and assessment start were refactored into shared helpers (`importOperations`, `startAssessment`) used by both flows.
+- Documentation: repository links everywhere, clone-based setup, `sys.config.json` configuration, flow diagrams (Mermaid) for the normal and local test flows.
+- Version bump to 1.2.0 (server, Rust crate, docs).
+
+### Fixed
+- **Latent data race** (found by `go test -race` while testing the new endpoint): handlers JSON-encoded the live `*Assessment` while the
+  engine goroutine was updating it. Handlers now return a snapshot taken before the engine starts (affects the normal start-assessment
+  endpoint too).
+- Direct Scan form kept resetting after each scan; the cached project list was stale after the first scan created the *Local Test* project
+  (History/Settings showed "no projects"). Both found by the new browser E2E.
+
+### Verification (Linux x86_64, Go 1.24.13, Rust 1.89.0)
+- Go: `go vet` clean; **129 tests pass** in 12 packages (111 in 1.1.0; +18 for `sysconfig` and direct scans); the whole suite is also
+  clean under `-race`. Coverage: authz 73.6 % and redact 77.1 % (unchanged), httpclient 74.4 %, sysconfig 97.9 %.
+  (Without a built Rust analyzer — e.g. the extracted ZIP — `TestRealRustAnalyzerInfluencesAssessment` skips: 128 pass + 1 skipped.)
+- Mutation checks: with the loopback check neutralised, 16 non-loopback targets were accepted and the test failed; with the direct-scan
+  routes registered while the mode was off, a scan started (`202`) and the test failed.
+- Rust: 17 tests pass. Node: 26 tests pass (adds 3 for client-side loopback validation).
+- `smoke.sh` 52/52, **`smoke_local.sh` 43/43**, `smoke.ps1` 39/39 (PowerShell 7.7 on Linux), `test_authz_live.sh` 11/11.
+- Browser E2E (headless Chromium, UI only): full dashboard flow 24 checks (mode off) and **local test mode 13 checks** — zero console
+  errors/warnings, zero page errors, zero non-local requests in both.
+- Performance (60 endpoints, active): 0.43 s, peak RSS 20 MB, `/api/stats` max 2.7 ms (unchanged from 1.1.0).
+- All of the above re-run from a fresh extraction of the release ZIP.
+
+### Known limitations
+- Local test mode is for one operator on one machine: it only ever scans that machine's loopback interface. To test a service elsewhere on
+  your network, use the normal flow (project → authorized target).
+- IPv6 loopback is supported by the validator (`[::1]`) but was only exercised in unit tests, not against a live IPv6 service.
+- Windows/macOS binaries remain cross-compiled but never executed; the Rust analyzer ships for Linux x86_64 only.
+- All limitations of 1.1.0 below still apply.
+
 ## [1.1.0] — 2026-12-29
 
 A test-upgrade-deliver release: every claim below was exercised by an automated
