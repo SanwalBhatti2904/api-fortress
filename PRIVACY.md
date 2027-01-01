@@ -1,80 +1,46 @@
-# Privacy Policy (local application)
+# Privacy and Data Handling
 
-API Fortress is a **local-first** application. This document describes exactly
-what happens to your data.
+API Fortress is designed as a local-first application. This document describes the intended data flow and the responsibilities that remain with the operator.
 
-## What we never do
+## Application behavior
 
-- No telemetry, analytics or crash reporting — no data leaves your machine.
-- No advertisements.
-- No external AI services.
-- No cloud uploads or synchronization.
-- No automatic reporting to third parties.
-- No hidden background scanning — network requests happen only when you
-  explicitly start an assessment.
-- No secret collection: credentials are stored only when you enter them,
-  encrypted with a key derived from your passphrase.
+The application is designed not to use telemetry, analytics, advertisements, external AI services, cloud synchronization or automatic third-party reporting. Its dashboard assets are bundled locally rather than loaded from a CDN.
 
-## Where your data lives
+Network requests to assessed targets occur when the operator starts an active assessment or Direct Scan. Passive analysis is designed to send no target requests. The local Rust analyzer communicates with the Go application over standard input/output.
 
-Everything is stored locally:
+## Local data
 
-- **SQLite database** — projects, targets, endpoints, findings, assessment
-  history. Default location: `~/.local/share/apifortress/apifortress.db`
-  (Linux), `~/Library/Application Support/APIFortress/` (macOS),
-  `%LOCALAPPDATA%\APIFortress\` (Windows).
-- **Encrypted vault** — `vault.bin` next to the database. Values are sealed
-  with AES-256-GCM; the key is derived from your passphrase via scrypt
-  (N=32768) and never written to disk.
-- **Reports** — generated on demand and saved by your browser.
+The application stores data on the local machine. Depending on platform, the default data directory is:
 
-## Sensitive data handling
+- Linux: `~/.local/share/apifortress/`
+- macOS: `~/Library/Application Support/APIFortress/`
+- Windows: `%LOCALAPPDATA%\APIFortress\`
 
-- Tokens, passwords, cookies and authorization headers are redacted in every
-  log line, finding, evidence field, dashboard screen and report.
-- Secret *references* (never values) are stored in the database; the UI shows
-  only a masked hint like `eyJh****`.
-- The JWT inspector decodes tokens locally in-process; nothing is transmitted.
+The data directory may contain the SQLite database, assessment history, findings and encrypted vault material. Use the `-data` option to choose a different directory.
 
-## Data lifecycle
+## Credentials
 
-- Configurable retention (`Settings → Data retention`) deletes findings and
-  assessments older than the window when applied.
-- "Delete ALL history & data" purges every project, endpoint, finding,
-  assessment and credential reference, and wipes the vault file.
-- Deleting a project removes all of its data (cascading delete).
+Credential values are intended to be encrypted at rest using AES-256-GCM with key material derived from a user passphrase using scrypt. The derived key is not intended to be stored as plaintext.
 
-## Network activity (complete list)
+Credential values should not be exposed in logs, findings or reports. The UI is designed to show masked hints rather than reveal saved values. Users should still avoid sharing screenshots, database files, reports or diagnostic logs without reviewing them.
 
-The application process contacts the network **only** when:
+## Reports and exports
 
-1. You run an active assessment (requests to your authorized targets only,
-   bounded by budget, delay and concurrency settings).
-2. Nothing else. The dashboard, reports, CSV export, spec validation, the Rust
-   analyzer (a local child process talking over stdin/stdout) and passive
-   analysis are fully offline.
-
-The local API additionally refuses browser requests from other origins and
-foreign `Host` headers (see SECURITY.md), so a web page you visit cannot use
-your browser to read or change API Fortress data. A Content-Security-Policy
-restricts the dashboard to its own origin; the browser end-to-end test asserts
-that the dashboard makes **zero** non-local requests.
-
-## Third-party code
-
-Chart.js is bundled locally in `web/assets/` so the dashboard works offline.
-No CDN, font or script requests are made from the dashboard. Credentials you
-add in the UI are written to the encrypted vault only; the form field is cleared
-after saving and the value is never shown, logged, exported (CSV/HTML/PDF/JSON)
-or returned by the API.
-
-## Contact
-
-This is a self-hosted tool; there is no vendor server to contact. Questions
-about the source: see CONTRIBUTING.md.
+Reports are generated locally and saved by the user's browser. They may contain hostnames, endpoint paths, findings and remediation context. Treat them as sensitive security documents and share them only with authorized recipients.
 
 ## Local test mode
 
-`sys.config.json` is a local file that is never uploaded. In local test mode the only network traffic API Fortress
-generates is to the loopback address you typed (your own machine); nothing leaves the computer, and the dashboard still
-makes zero non-local requests.
+The `sys.config.json` file is a local startup configuration. In local test mode, Direct Scan is restricted to loopback targets and the application must bind to loopback. This mode is not intended to send requests to other machines.
+
+Do not commit local configuration files or local data. The example configuration under `config/` is safe to share as documentation; the generated root `sys.config.json` is ignored by Git.
+
+## User responsibilities and limitations
+
+- Secure your OS account and local data directory.
+- Choose a strong vault passphrase and keep a secure backup if appropriate.
+- Do not expose the local server to untrusted networks.
+- Review scan scope before running active assessments.
+- Review reports before sharing them.
+- Local-first design does not protect data from malware, a compromised operating system, a user with sufficient local privileges or insecure backups.
+
+For security concerns, see [SECURITY.md](SECURITY.md).
