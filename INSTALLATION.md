@@ -1,130 +1,155 @@
 # Installation
 
-Repository: **https://github.com/SanwalBhatti2904/api-fortress**
+Repository: <https://github.com/SanwalBhatti2904/api-fortress>
 
-## Get the code
+## 1. Get the source
 
 ```bash
 git clone https://github.com/SanwalBhatti2904/api-fortress.git
 cd api-fortress
 ```
 
-Or download a release ZIP (it contains the source plus prebuilt binaries in `build/<os>-<arch>/`; see
-*Binary release* below). Updating a clone later: `git pull`, then rebuild.
+You can also download the repository source archive from GitHub. If you use a source archive, it will not contain your local data or a previously built application unless those files are separately included in a release asset.
 
-## Prerequisites
+## 2. Requirements
 
-- Go ≥ 1.24.4 (the `go` directive in `go.mod`; tested with 1.24.13). Distribution
-  packages are often older — Ubuntu 24.04's `golang-go` is 1.22 and will **not**
-  build this project; use the official installer, `brew`, or let a newer Go
-  download the toolchain automatically.
-- Rust, only if you want the optional analyzer (tested with 1.89.0; edition 2021)
-- A modern browser for the dashboard
-- Optional, for the browser end-to-end test only: Node.js ≥ 20 and the
-  `playwright` npm package with Chromium (a development tool; not needed to run the app)
+| Component | Requirement |
+|---|---|
+| Go | `1.24.4` or newer (`go.mod` declares `go 1.24.4`) |
+| Rust | Optional for the Go fallback; install Rust/Cargo to build the analyzer |
+| Browser | Current Chromium, Firefox or Firefox-based browser |
+| Node.js | Optional; used for frontend tests and browser E2E tooling |
+| Playwright + browser | Optional; required by browser E2E scripts |
 
-Runtime: a 4 GB RAM machine is sufficient (default concurrency 4, SQLite
-storage, capped response bodies).
+The application uses a pure-Go SQLite driver, so the normal Go build does not require CGO. The Go race detector may require a C compiler.
 
-## Binary release (Linux x86_64)
+## 3. Install toolchains
 
-Unpack `API-Fortress-v1.1.zip`. `build/<os>-<arch>/` holds the binaries:
-`build/linux-amd64/` has `apifortress`, `apifortress-analyzer` and `mockapi`;
-the Windows and macOS folders have the Go binaries only. Run
-`./build/linux-amd64/apifortress` — it looks for `web/` next to itself and up to
-two directories above (or pass `-web <dir>`), and for the analyzer next to itself.
+Use the official installers or your distribution's supported packages. Check versions after installation:
 
-## Dependency installation
-
-**Debian/Ubuntu**: `sudo apt install golang-go rustc cargo`
-**Arch**: `sudo pacman -S go rust`
-**macOS**: `brew install go rust`
-**Windows**: winget: `winget install GoLang.Go Rustlang.Rustup` (or installers)
-
-## Build instructions
-
-### Go components
 ```bash
+go version
+rustc --version
+cargo --version
+node --version
+```
+
+Ensure Go is at least 1.24.4. Distribution repositories may provide an older Go release.
+
+## 4. Build on Linux
+
+The repository's native build script is:
+
+```bash
+./scripts/build-linux.sh
+```
+
+It builds the Go application and mock API for the host platform and may build the Rust analyzer when Cargo is available. Check the script output for the exact output directory.
+
+Manual Go build:
+
+```bash
+mkdir -p build/linux-amd64
 go build -o build/linux-amd64/apifortress ./cmd/apifortress
 go build -o build/linux-amd64/mockapi ./cmd/mockapi
-go test ./...
 ```
-No cgo required (pure-Go SQLite driver: modernc.org/sqlite). (The race detector
-`go test -race` does need a C compiler.)
 
-### Rust analyzer
+Manual Rust analyzer build:
+
 ```bash
 cd rust-analyzer
 cargo build --release
-cp target/release/apifortress-analyzer ../build/linux-amd64/
 cargo test
+mkdir -p ../build/linux-amd64
+cp target/release/apifortress-analyzer ../build/linux-amd64/
+cd ..
 ```
-The app auto-detects the analyzer next to its binary, in `build/`, `bin/`,
-the data dir, or on PATH. Without it, all features work via the Go engine.
 
-### Full scripts
-- Host platform (Linux/macOS): `./scripts/build-linux.sh` → `build/<os>-<arch>/`
-  (builds Go binaries, the Rust analyzer if `cargo` exists, runs vet + tests)
-- Cross-compile from Linux/macOS: `./scripts/build-all.sh` → `build/windows-amd64/`,
-  `build/darwin-amd64/`, `build/darwin-arm64/` (+ `build/SHA256SUMS`)
-- Windows PowerShell: `.\scripts\build-windows.ps1` → `build\windows-amd64\`
-- Verify a build: `scripts/smoke.sh`, `scripts/perf_smoke.sh`, `scripts/e2e.sh`
-  (see USAGE.md §14)
+The application can use the Go analyzer fallback when the Rust executable is unavailable.
 
-## Platform compatibility matrix
+## 5. Cross-platform build scripts
 
-| Platform | Go app + mock | Rust analyzer | Status for v1.1.0 |
-| --- | --- | --- | --- |
-| Linux x86_64 (Ubuntu 24.04 sandbox, Go 1.24.13, Rust 1.89.0) | ✅ | ✅ | **Built and tested**: Go unit/integration tests (also under `-race`), Rust tests, Node tests, `smoke.sh`, `perf_smoke.sh`, `e2e.sh` (headless Chromium), `test_authz_live.sh`, and `smoke.ps1` under PowerShell 7.7 |
-| Windows 10/11 x64 | cross-compiled (`GOOS=windows`) | not built (Go fallback) | **Built, not tested** — the `.exe` files were never executed; `smoke.ps1` was only run on Linux (PowerShell 7), not on Windows or Windows PowerShell 5.1 |
-| macOS Intel (`darwin/amd64`) | cross-compiled | not built (Go fallback) | **Built, not tested** |
-| macOS Apple Silicon (`darwin/arm64`) | cross-compiled | not built (Go fallback) | **Built, not tested** |
-| Linux arm64 | not built | not built | Expected to build (pure Go); untested |
-
-The cross-compiled binaries were only checked with `file` (correct executable
-format). The Rust analyzer ships for Linux x86_64 only; elsewhere the app uses
-its built-in Go analysis, which implements the same rules (the sidebar footer
-shows `Rust analyzer: active` or `Go fallback`).
-
-## First run (from a clone)
+The repository includes build workflows for other operating systems:
 
 ```bash
-./scripts/build-linux.sh                    # Go binaries (+ Rust analyzer if cargo exists), vet, tests
-./build/linux-amd64/mockapi &               # optional safe test target on 127.0.0.1:9319
-./build/linux-amd64/apifortress             # dashboard at http://127.0.0.1:8421
+# Cross-compile supported targets from Linux/macOS (see script for exact target list).
+./scripts/build-all.sh
 ```
 
-The app finds `web/`, `sys.config.json` and the analyzer by itself; use `-web`, `-sysconfig`, `-analyzer`,
-`-addr` and `-data` to override (`apifortress -h` lists everything). `go install` is **not** enough on its own
-because the dashboard files in `web/` must be present — clone the repository or use the release ZIP.
+On Windows PowerShell:
 
-Verify the installation: `bash scripts/smoke.sh` (see USAGE.md §14).
-
-## Configuration: sys.config.json (local test mode)
-
-`sys.config.json` in the project root is read **once at startup**. It ships with local test mode **off**:
-
-```json
-{ "local_test_mode": false, "direct_scan_only_ui": true }
+```powershell
+.\scripts\build-windows.ps1
 ```
 
-To let a team test completely locally (Direct Scan page, loopback addresses only, no authorization or
-confirmation prompts) copy the example over it and restart:
+The cross-platform artifacts are **build outputs, not proof of native runtime compatibility**. Windows and macOS binaries must be executed and tested on their respective operating systems before being described as verified. The Rust analyzer is not currently claimed as a verified Windows/macOS component.
+
+## 6. Platform verification matrix
+
+| Target | Build artifact | Native runtime status |
+|---|---|---|
+| Linux x86_64 Go app | Native build completed in Kali Linux | `go test ./...`, `go vet ./...` and `go build` passed in the maintainer's reported environment |
+| Linux x86_64 Rust analyzer | `cargo check` passed in the maintainer's reported environment | Full `cargo test` and runtime integration remain separate checks |
+| Windows x86_64 Go app | Cross-compiled artifact produced by the build workflow | Not yet verified on Windows |
+| macOS Intel Go app | Cross-compiled artifact produced by the build workflow | Not yet verified on macOS Intel |
+| macOS Apple Silicon Go app | Cross-compiled artifact produced by the build workflow | Not yet verified on Apple Silicon |
+| Windows/macOS Rust analyzer | Not part of the current verified artifact set | Not verified |
+
+Please submit native test results using the template in [TESTING.md](TESTING.md).
+
+## 7. First run
+
+After building, start the optional mock API in one terminal:
 
 ```bash
-cp config/sys.config.local-test.example.json sys.config.json     # Windows: copy config\sys.config.local-test.example.json sys.config.json
+./build/linux-amd64/mockapi
+```
+
+Start the application in another terminal:
+
+```bash
 ./build/linux-amd64/apifortress
 ```
 
-Rules to know: the app **refuses to start** with local test mode on unless `-addr` is a loopback address (the default
-`127.0.0.1:8421` is); an invalid or misspelled file is a startup error, not silently ignored; the file is searched
-as `-sysconfig`, `$APIFORTRESS_SYSCONFIG`, `./`, next to the binary and up to two folders above. Full description:
-USAGE.md §0. Do not commit a `sys.config.json` that turns the mode on.
+Open <http://127.0.0.1:8421>. The mock API is a deliberately vulnerable local fixture intended for safe practice; it is not a production service.
 
-## Data locations
+If the output directory is different on your system, adjust the paths accordingly. Run `./build/linux-amd64/apifortress -h` to inspect supported command-line flags.
+
+## 8. Configuration and local test mode
+
+`sys.config.json` is a local startup configuration file. The repository's normal configuration should keep:
+
+```json
+{
+  "local_test_mode": false,
+  "direct_scan_only_ui": true
+}
+```
+
+To enable local test mode on your own machine:
+
+```bash
+cp config/sys.config.local-test.example.json sys.config.json
+```
+
+Then restart the application. The example enables Direct Scan for loopback addresses only. The application refuses to start in local test mode if its bind address is not loopback.
+
+Do not commit `sys.config.json`, especially with local test mode enabled. The example under `config/` is intended to be committed and shared.
+
+## 9. Data locations
+
+Default application data locations:
 
 - Linux: `~/.local/share/apifortress/`
 - macOS: `~/Library/Application Support/APIFortress/`
 - Windows: `%LOCALAPPDATA%\APIFortress\`
 
-Override with `-data <dir>`.
+Use the `-data` flag to override the data directory. Back up local data securely; it may contain security findings and encrypted credentials.
+
+## 10. Troubleshooting
+
+- **Go version too old:** install Go 1.24.4 or newer and re-check `go version`.
+- **Rust analyzer missing:** build it with Cargo or use the Go fallback.
+- **Port already in use:** select another loopback address/port with `-addr`.
+- **Local test mode refuses to start:** confirm `-addr` is loopback and the JSON config is valid.
+- **Dashboard files not found:** run from the repository or use the supported `-web` flag to point to the `web/` directory.
