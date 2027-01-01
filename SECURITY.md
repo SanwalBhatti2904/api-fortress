@@ -1,92 +1,78 @@
 # Security Policy
 
-## Threat model and design boundaries
+## Scope
 
-API Fortress is a **defensive** auditing tool. Its own security posture:
+API Fortress is a defensive API auditing tool. This policy covers the security of API Fortress itself and safe use of its assessment features.
 
-### Authorization boundary (core invariant)
+**Authorized testing only:** assess systems you own or have explicit permission to test. Do not use API Fortress against unrelated public systems or targets without permission.
 
-- Requests are issued only to hosts on the project's authorized target list.
-- Cloud metadata endpoints (AWS/GCP/Azure/Alibaba IMDS) are **always**
-  blocked, even if listed.
-- Loopback, private, link-local and CGNAT ranges are blocked unless the user
-  explicitly enables private-network testing.
-- Every redirect hop is re-validated: cross-host redirects to unauthorized
-  hosts are blocked; redirects that change the port of a port-pinned
-  authorization are blocked.
-- Ambient HTTP proxies are ignored (`Proxy: nil`) to prevent SSRF via
-  environment configuration.
-- Only `http`/`https` schemes; `file:`, `ftp:`, etc. are rejected.
+## Core safety boundaries
 
-### Request hygiene
+### Target authorization
 
-- Per-run and per-host request budgets; per-host pacing delay.
-- Bounded concurrency, connect and request timeouts, 2 MiB response cap.
-- Rate-limit probes stop at the first 429/503 and honor Retry-After.
-- A distinctive User-Agent identifies the tool to target operators.
+- Normal active assessments require targets to be explicitly authorized in the project.
+- Cloud metadata endpoints are blocked.
+- Private, loopback, link-local and other restricted address classes are subject to policy checks and user settings.
+- Redirect destinations are revalidated; an authorized starting URL does not automatically authorize a different host or port.
+- Only HTTP and HTTPS schemes are supported for target requests.
 
-### What API Fortress never does
+### HTTP methods and request limits
 
-- No credential guessing, brute-forcing, or authentication bypass attempts.
-- No vulnerability exploitation, payloads, or destructive tests. **Only GET, HEAD
-  and OPTIONS are ever sent**; the HTTP client rejects every other method.
-  (v1.0.0 would send documented POST/PUT/PATCH/DELETE operations during active
-  assessments; this was fixed in 1.1.0 — see CHANGELOG.)
-- No crawling outside authorized hosts, no uncontrolled discovery.
-- No storage of plaintext secrets.
+- Active assessment traffic is restricted to `GET`, `HEAD` and `OPTIONS`.
+- Mutating methods such as `POST`, `PUT`, `PATCH` and `DELETE` are not sent.
+- Request budgets, per-host pacing, bounded concurrency, timeouts and response-size limits constrain assessment activity.
+- Rate-limit checks are conservative and stop when protective responses are observed.
 
-### Application hardening
+API Fortress is not a penetration-testing exploit framework and does not perform credential guessing, brute force or destructive tests.
 
-- API responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options:
-  DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
-- The server binds to 127.0.0.1 by default (local use; not an internet service).
-- **Origin/Host protection (1.1):** requests whose `Host` is not a loopback name
-  (or the explicit `-addr` address) are rejected (DNS-rebinding defence), and
-  state-changing requests with a foreign `Origin`/`Referer`, `Origin: null`, or a
-  cross-site `Sec-Fetch-Site` are rejected with 403 (CSRF defence). Requests
-  without an `Origin` (curl/scripts) are allowed.
-- **Content-Security-Policy (1.1)** on every response: same-origin scripts only,
-  no inline script, no remote origins, no framing.
-- **Project-scoped routes (1.1):** resources of another project are never
-  reachable or deletable through a project's URL.
-- **CSV export** neutralises spreadsheet formula injection and redacts secrets.
-- Partial settings updates can no longer silently disable TLS verification.
-- SQLite runs with WAL and busy timeouts; single-writer connection.
+## Local application protections
+
+The local server is intended to bind to loopback by default. Host and Origin checks help protect the local API against DNS-rebinding and cross-origin browser request abuse. The application also sets browser security headers and a restrictive Content Security Policy.
+
+These protections are not a reason to expose the application publicly. Do not run it as an internet-facing service without a separate security review.
+
+## Local test mode (v1.2)
+
+Local test mode removes some normal workflow prompts for Direct Scan, so it has strict restrictions:
+
+- Enabled only through startup configuration; no API or dashboard control can toggle it.
+- Requires the application to bind to a loopback address.
+- Accepts literal `localhost`, `127.0.0.0/8` IPv4 and `::1` targets only.
+- Rejects non-loopback targets.
+- Does not relax the `GET` / `HEAD` / `OPTIONS` method restriction.
+- Keeps metadata blocking and redirect revalidation.
+- Keeps the normal project assessment authorization flow unchanged.
+- Should not be enabled on shared or exposed machines.
+
+The operator who can edit the configuration and restart the application is trusted to make this choice. Protect local configuration and machine access accordingly.
+
+## Credential and data security
+
+Credentials are designed to be encrypted at rest in the local vault. Do not commit credentials, local databases, vault files, private keys, `.env` files or a local `sys.config.json`.
+
+Security reports and exported findings may contain sensitive environment details. Review them before sharing.
 
 ## Reporting a vulnerability
 
-Open a **private security advisory** on GitHub — https://github.com/SanwalBhatti2904/api-fortress/security/advisories/new — (or, if that is unavailable, an issue at https://github.com/SanwalBhatti2904/api-fortress/issues that contains no exploit details and asks for a private channel) with:
+Please report suspected vulnerabilities privately through a GitHub Security Advisory:
 
-1. Affected component and version/commit.
-2. Steps or proof-of-concept.
-3. Impact assessment.
+<https://github.com/SanwalBhatti2904/api-fortress/security/advisories/new>
 
-Please do not test against systems you do not own, including public demo
-instances of anything.
+If private advisories are unavailable, open a public issue asking for a private reporting channel. Do not include exploit details, secrets, personal data or target information in the public issue.
 
-## Disclosure of scan findings
+Include, where possible:
 
-Findings describe *defensive* observations with remediation guidance. Reports
-explicitly disclaim OWASP certification and any guarantee of security.
+1. Affected version and commit.
+2. Component and environment.
+3. Reproduction steps using a system you own or a controlled local fixture.
+4. Expected and actual behavior.
+5. Security impact and any mitigation.
 
-## Local test mode (v1.2): security model
+Please allow maintainers reasonable time to investigate and coordinate a fix before public disclosure.
 
-`sys.config.json` can enable a **local test mode** for team testing (USAGE.md §0). Because it removes workflow
-prompts, its limits are enforced in code and covered by tests (`internal/sysconfig`, `internal/server/directscan_test.go`,
-`scripts/smoke_local.sh`, `e2e/local_test_mode.js`):
+## Security limitations
 
-- **Startup-only, file-only.** No API, dashboard control or web page can turn it on or off. The default file in the
-  repository has it **off** (a unit test fails otherwise). Invalid or misspelled files stop the app from starting.
-- **Loopback only.** Targets must be the literal `localhost`, an IPv4 address in `127.0.0.0/8`, or `::1`. DNS names
-  (even ones that resolve to loopback), `userinfo@` tricks, decimal/hex/octal IPv4 forms, `0.0.0.0`, link-local,
-  private ranges and metadata addresses are rejected with 403 (a 29-case matrix is tested on the server, 29 in the browser logic, 18 more in the curl smoke test).
-- **Loopback bind required.** With the mode on, `-addr` must be a loopback address; otherwise the app refuses to start.
-  This prevents a networked user from making the server probe *its own* localhost services (SSRF relay).
-- **No relaxation of the HTTP rules.** Still GET/HEAD/OPTIONS only; the scan policy authorizes only the validated
-  host:port, so redirects to other hosts or ports are refused; cloud-metadata addresses stay blocked.
-- **Normal flow untouched.** `/api/projects/...` keeps requiring authorization and `confirm:true`.
-- **Browser attacks.** `/api/direct-scan` sits behind the same Origin/Host guard as every other write endpoint.
-- **Auditability.** Each direct scan is recorded with `local_test: true`.
-
-Residual risk, stated plainly: anyone who can edit `sys.config.json` and restart the app on a machine can enable the
-mode — which is the intended trust boundary (the operator). Do not enable it on shared or exposed machines.
+- API Fortress findings are indicators for human review, not a guarantee that an API is secure or vulnerable.
+- OWASP category mapping is informational and is not a certification.
+- The application cannot protect local data from a fully compromised host or an attacker with sufficient local privileges.
+- Windows and macOS cross-compiled builds have not yet been verified through native runtime testing. See [TESTING.md](TESTING.md).
